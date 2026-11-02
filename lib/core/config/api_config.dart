@@ -20,6 +20,8 @@ class ApiConfig {
   static const String allEvents = '$baseUrl/events';
   static const String joinedEvents = '$baseUrl/events/joined';
   static const String alerts = '$baseUrl/alerts';
+
+  static String alertStar(String alertId) => '$alerts/$alertId/star';
   static const String plants = '$baseUrl/plants';
   static const String mySubmissions = '$baseUrl/submissions/mine';
 }

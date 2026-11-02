@@ -25,6 +25,8 @@ class EventsScreen extends StatefulWidget {
     this.onJoinedEventsChanged = _ignoreJoinedEvents,
     this.focusEventId,
     this.openManageActivityForEventId,
+    this.openParticipationReceiptForEventId,
+    this.onEventUnavailable,
     this.active = true,
   });
 
@@ -32,6 +34,8 @@ class EventsScreen extends StatefulWidget {
   final ValueChanged<Set<String>> onJoinedEventsChanged;
   final String? focusEventId;
   final String? openManageActivityForEventId;
+  final String? openParticipationReceiptForEventId;
+  final ValueChanged<String>? onEventUnavailable;
   final bool active;
 
   static void _ignoreJoinedEvents(Set<String> _) {}
@@ -43,6 +47,7 @@ class EventsScreen extends StatefulWidget {
 class _EventsScreenState extends State<EventsScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _refreshInProgress = false;
+  Future<void>? _activeRefresh;
 
   /// Events are authored by administrators and loaded from the shared API.
   List<LocalEvent> _events = <LocalEvent>[];
@@ -88,7 +93,7 @@ class _EventsScreenState extends State<EventsScreen>
   String _query = '';
   bool _showHistory = false;
 
-  Future<void> _loadActiveEvents() async {
+  Future<void> _loadActiveEvents({bool openReceipt = true}) async {
     try {
       final loaded = await EventClient.all();
       final session = await AuthSession.restore();
@@ -107,6 +112,7 @@ class _EventsScreenState extends State<EventsScreen>
               userId: session.user.id,
               eventName: event.title,
               eventId: event.id,
+              notificationCode: 'event_closing',
             );
           }
         }
@@ -138,6 +144,10 @@ class _EventsScreenState extends State<EventsScreen>
       });
       final focusId = widget.focusEventId;
       if (focusId != null) focusEvent(focusId);
+      final receiptEventId = widget.openParticipationReceiptForEventId;
+      if (openReceipt && receiptEventId != null) {
+        _showParticipationReceiptForLoadedEvent(receiptEventId);
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -152,9 +162,30 @@ class _EventsScreenState extends State<EventsScreen>
 
   void focusEvent(String eventId) {
     final event = _events.where((item) => item.id == eventId).firstOrNull;
-    if (event == null) return;
+    if (event == null) {
+      widget.onEventUnavailable?.call(eventId);
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showDetails(event);
+    });
+  }
+
+  /// Reloads events before opening the receipt so confirmation alerts always
+  /// use the current participation data from the server.
+  Future<void> showParticipationReceiptForEvent(String eventId) async {
+    await _refreshFromServer(openReceipt: false);
+    _showParticipationReceiptForLoadedEvent(eventId);
+  }
+
+  void _showParticipationReceiptForLoadedEvent(String eventId) {
+    final event = _events.where((item) => item.id == eventId).firstOrNull;
+    if (event == null) {
+      widget.onEventUnavailable?.call(eventId);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showParticipationReceipt(context, event);
     });
   }
 
@@ -162,16 +193,19 @@ class _EventsScreenState extends State<EventsScreen>
   /// Called when user taps an event_live notification.
   void openManageActivity(String eventId) {
     final event = _events.where((item) => item.id == eventId).firstOrNull;
-    if (event == null) return;
+    if (event == null) {
+      widget.onEventUnavailable?.call(eventId);
+      return;
+    }
 
     // Only open for joined events
     if (!_joinedEvents.contains(event.id)) return;
 
     // Check if event is ongoing (started but not finished)
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final isOngoing = !event.date.isAfter(today) &&
-                      !event.effectiveEndDate.isBefore(today);
+    final isOngoing =
+        !event.effectiveStartDateTime.isAfter(now) &&
+        event.effectiveEndDateTime.isAfter(now);
 
     if (!isOngoing) return;
 
@@ -204,17 +238,11 @@ class _EventsScreenState extends State<EventsScreen>
         ..sort();
 
   List<LocalEvent> get _pastEvents => _events
-      .where(
-        (event) =>
-            event.effectiveEndDate.isBefore(AppDate.dayOf(DateTime.now())),
-      )
+      .where((event) => !event.effectiveEndDateTime.isAfter(DateTime.now()))
       .toList();
 
   List<LocalEvent> get _currentAndUpcomingEvents => _events
-      .where(
-        (event) =>
-            !event.effectiveEndDate.isBefore(AppDate.dayOf(DateTime.now())),
-      )
+      .where((event) => event.effectiveEndDateTime.isAfter(DateTime.now()))
       .toList();
 
   /// All events remain visible; the slider is only a date navigator and no
@@ -232,7 +260,11 @@ class _EventsScreenState extends State<EventsScreen>
         event.id: '${event.title} ${event.location} ${event.description}'
             .toLowerCase(),
     };
-    _loadActiveEvents();
+    final initialLoad = _loadActiveEvents();
+    _activeRefresh = initialLoad;
+    initialLoad.whenComplete(() {
+      if (identical(_activeRefresh, initialLoad)) _activeRefresh = null;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrollToDay(_selectedDay);
     });
@@ -242,13 +274,23 @@ class _EventsScreenState extends State<EventsScreen>
   void didUpdateWidget(covariant EventsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) _refreshFromServer();
-    
+
     // Handle manage activity request (e.g., from event_live notification)
-    if (widget.openManageActivityForEventId != oldWidget.openManageActivityForEventId &&
+    if (widget.openManageActivityForEventId !=
+            oldWidget.openManageActivityForEventId &&
         widget.openManageActivityForEventId != null) {
       openManageActivity(widget.openManageActivityForEventId!);
     }
-    
+
+    // Handle the confirmation alert with the same receipt shown after joining.
+    if (widget.openParticipationReceiptForEventId !=
+            oldWidget.openParticipationReceiptForEventId &&
+        widget.openParticipationReceiptForEventId != null) {
+      showParticipationReceiptForEvent(
+        widget.openParticipationReceiptForEventId!,
+      );
+    }
+
     // Handle regular focus (details sheet)
     if (widget.focusEventId != oldWidget.focusEventId &&
         widget.focusEventId != null) {
@@ -263,11 +305,27 @@ class _EventsScreenState extends State<EventsScreen>
     }
   }
 
-  Future<void> _refreshFromServer() async {
+  Future<void> _refreshFromServer({bool openReceipt = true}) async {
+    final activeRefresh = _activeRefresh;
+    if (activeRefresh != null) {
+      await activeRefresh;
+      return;
+    }
+
+    final refresh = _performRefresh(openReceipt: openReceipt);
+    _activeRefresh = refresh;
+    try {
+      await refresh;
+    } finally {
+      if (identical(_activeRefresh, refresh)) _activeRefresh = null;
+    }
+  }
+
+  Future<void> _performRefresh({required bool openReceipt}) async {
     if (_refreshInProgress) return;
     _refreshInProgress = true;
     try {
-      await _loadActiveEvents();
+      await _loadActiveEvents(openReceipt: openReceipt);
     } finally {
       _refreshInProgress = false;
     }
@@ -527,29 +585,41 @@ class _EventsScreenState extends State<EventsScreen>
     }
   }
 
-  Widget _eventCard(LocalEvent event) => EventCard(
-    time: _dateRangeLabel(event),
-    title: event.title,
-    location: event.location,
-    description: event.description,
-    attendeeCount:
-        event.attendeeCount + (_joinedEvents.contains(event.id) ? 1 : 0),
-    warm: event.warm,
-    joined: _joinedEvents.contains(event.id),
-    onUnavailable: _showEventNotStartedMessage,
-    eventLabel: _pastEvents.contains(event)
-        ? null
-        : !event.date.isAfter(AppDate.dayOf(DateTime.now()))
-        ? 'ONGOING'
-        : 'UPCOMING',
-    statusLabel: _pastEvents.contains(event)
-        ? (_joinedEvents.contains(event.id)
-              ? 'participated'
-              : 'not participated')
-        : null,
-    onOpen: () => _showDetails(event),
-    onConfirm: () => _requestParticipation(event),
-  );
+  Widget _eventCard(LocalEvent event) {
+    final now = DateTime.now();
+    final startsAt = event.effectiveStartDateTime;
+    final endsAt = event.effectiveEndDateTime;
+    final isClosingSoon =
+        endsAt.isAfter(now) &&
+        endsAt.difference(now) <= const Duration(days: 2);
+    final isOngoing = !startsAt.isAfter(now) && endsAt.isAfter(now);
+
+    return EventCard(
+      time: _dateRangeLabel(event),
+      title: event.title,
+      location: event.location,
+      description: event.description,
+      attendeeCount:
+          event.attendeeCount + (_joinedEvents.contains(event.id) ? 1 : 0),
+      warm: event.warm,
+      joined: _joinedEvents.contains(event.id),
+      onUnavailable: _showEventNotStartedMessage,
+      eventLabel: _pastEvents.contains(event)
+          ? null
+          : isClosingSoon
+          ? 'CLOSING SOON'
+          : isOngoing
+          ? 'ONGOING'
+          : 'UPCOMING',
+      statusLabel: _pastEvents.contains(event)
+          ? (_joinedEvents.contains(event.id)
+                ? 'participated'
+                : 'not participated')
+          : null,
+      onOpen: () => _showDetails(event),
+      onConfirm: () => _requestParticipation(event),
+    );
+  }
 
   String _dateRangeLabel(LocalEvent event) {
     final start = AppDate.shortLabel(event.date);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../shared/expandable_alert_text.dart';
 import '../shared/surface_card.dart';
 
 class AlertCard extends StatefulWidget {
@@ -115,7 +116,7 @@ class _AlertCardState extends State<AlertCard> {
         ],
         if (widget.body.trim().isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(
+          ExpandableAlertText(
             widget.body,
             style: const TextStyle(
               color: EcoTraceColors.muted,
@@ -148,7 +149,7 @@ class _AlertCardState extends State<AlertCard> {
             onTap: widget.onAction,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
               child: cardContent,
             ),
           ),
@@ -157,7 +158,7 @@ class _AlertCardState extends State<AlertCard> {
     }
 
     return SurfaceCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       margin: const EdgeInsets.only(bottom: 8),
       borderRadius: 8,
       child: cardContent,

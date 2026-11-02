@@ -66,7 +66,9 @@ dark-green contrast, lemon action accents, readable form spacing.
 
 ## 2. Current status
 
-**Current gates (2026-10-16): `flutter analyze` clean; targeted participation/auth tests pass.**
+**Current gates (2026-11-02): `flutter analyze` clean; admin web tests 122/122 passing.**
+
+The alert/event integration was re-verified against both repositories on 2026-11-02. The Flutter app consumes the authenticated alert feed; OS-level push delivery is not implemented.
 
 The full Flutter suite still has pre-existing `pumpAndSettle` timeout failures in
 shell/connectivity tests. These are runtime test-harness issues rather than
@@ -139,6 +141,28 @@ The admin web app is a separate project at `C:\xampp\htdocs\projects\ecotrace_ad
 Its tree/site modules are the source used to seed the mobile map. The database
 contract kept in this repository is `docs/schema_v2.sql`, with the import and
 validation procedure in `docs/phpmyadmin_schema_setup.md`.
+
+**Admin Portal Status (2026-11-02):**
+- 7 modules: Overview, Events, Submissions, Map, Analytics, Audit, Alerts
+- Test suite: 122/122 passing ✅
+- Full CRUD API with MariaDB backend
+- Alert Management stores seven notification codes and event context
+- An in-process backend timer evaluates due event starts/ends every 60 seconds
+
+**Mobile Notification Integration (verified):**
+Alerts are retrieved from the authenticated API feed. This is not OS-level push delivery. Event start/end alerts are generated automatically while the backend process is running; event extension alerts are generated when the admin extends an event.
+
+| Code | Trigger | Current Flutter action |
+|------|---------|-----------------------|
+| `platform_announcement` | Admin announcement | Opens `AnnouncementsSheet` |
+| `upcoming_event` | Event published | Opens matching event details |
+| `event_live` | Event start | Opens matching joined ongoing event manage-activity/details sheet |
+| `event_conclusion` | Event end | Opens matching event details |
+| `event_extended` | End date extended | API alert is created for participants; opens matching event details |
+| `event_update` | Details changed | Opens matching event details |
+| `verification_update` | Submission reviewed | Opens verification status |
+
+Guide: `C:\xampp\htdocs\projects\ecotrace_admin\ALERT_MANAGEMENT_PROGRESS.md`
   features/
     auth/            data/ domain/ presentation/
     field_verification/  data/ domain/ presentation/
@@ -310,9 +334,14 @@ camera evidence selection/removal, and saving feedback.
 
 ### 4.6 Alerts
 
-Three `AlertCard`s over `models/alert_data.dart`. The All / Recent / By date tabs
-**now actually filter** the rendered list (they were decorative until 2026-10-02).
-Disabled search/filter header actions were removed.
+`AlertsScreen` loads the authenticated published alert feed with a Bearer token,
+merges local participation/event notices, tracks unread state, and supports pull
+to refresh and filter tabs. Event alerts carry `event_id` and are actionable when
+the required event context is present. `event_live`, upcoming, conclusion, and
+update alerts are routed by `AppShell`; `event_live` only opens a joined event
+that is currently ongoing. Announcement display exists in `AnnouncementsSheet`,
+and tapping a platform announcement from the alert card opens that sheet.
+`event_extended` is included in the actionable-code switch and uses the matching event details flow. If the event has been deleted or is otherwise unavailable, the app shows a graceful unavailable-event message.
 
 ### 4.7 Profile
 
@@ -567,7 +596,9 @@ report".
 |---|---|---|
 | F-3a | Incident form: real controllers/validation, replace remaining stubs | ⬜ |
 | F-3b | Bind the incident form to `IncidentReport` / `IncidentType` / `IncidentSeverity` (currently stringly-typed) | ⬜ |
-| F-4 | Extend alerts beyond the authenticated published feed (for example, broader notification synchronization) | ⬜ |
+| F-4 | Add OS-level push delivery and broader alert synchronization beyond the authenticated published feed | ⬜ |
+| F-4a | Route `platform_announcement` alert taps to `AnnouncementsSheet` | ✅ implemented 2026-11-02 |
+| F-4b | Add `event_extended` to Flutter actionable alert routing | ✅ implemented 2026-11-02 |
 
 ### Tier 3 — architecture & state management
 
@@ -640,6 +671,12 @@ alert described by the API route.
 
 The corresponding database change is
 `C:\xampp\htdocs\projects\ecotrace_admin\server\migrations\011_participation.sql`.
+
+The alert/event contract was re-verified on 2026-11-02: the admin API's
+`processEventLifecycle()` runs from a 60-second in-process timer, creates one
+`event_live` or `event_conclusion` alert using lifecycle timestamp guards, and
+includes `event_id`; the admin event PATCH creates `event_extended` for joined
+participants when `end_date` increases.
 Apply it with `cd server && npm run migrate` before a live participation smoke
 test. This migration was confirmed already applied in the local MariaDB
 verification on 2026-10-18. The joined-event response currently exposes

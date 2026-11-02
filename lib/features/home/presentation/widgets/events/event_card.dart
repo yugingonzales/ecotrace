@@ -33,6 +33,7 @@ class EventCard extends StatelessWidget {
   final bool warm;
 
   bool get _isOngoing => eventLabel == 'ONGOING';
+  bool get _isClosingSoon => eventLabel == 'CLOSING SOON';
   bool get _isHistorical => statusLabel != null;
 
   @override
@@ -82,9 +83,11 @@ class EventCard extends StatelessWidget {
                       width: 5,
                       color: _isHistorical
                           ? const Color(0xFFB8CFC5)
+                          : _isClosingSoon
+                          ? const Color(0xFFE53935)
                           : _isOngoing
                           ? const Color(0xFF079447)
-                          : const Color(0xFF91E2C9),
+                          : const Color(0xFF87CEEB),
                     ),
                     Expanded(
                       child: Padding(
@@ -239,11 +242,23 @@ class _StatusPill extends StatelessWidget {
   final String label;
   final bool ongoing;
 
+  Color get _backgroundColor => switch (label) {
+    'CLOSING SOON' => const Color(0xFFFFE0E0),
+    'UPCOMING' => const Color(0xFFE0F3FA),
+    _ => ongoing ? const Color(0xFF087C3E) : const Color(0xFFD8F4E9),
+  };
+
+  Color get _foregroundColor => switch (label) {
+    'CLOSING SOON' => const Color(0xFFC62828),
+    'UPCOMING' => const Color(0xFF1976A3),
+    _ => ongoing ? Colors.white : const Color(0xFF21634F),
+  };
+
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     decoration: BoxDecoration(
-      color: ongoing ? const Color(0xFF087C3E) : const Color(0xFFD8F4E9),
+      color: _backgroundColor,
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
@@ -252,13 +267,13 @@ class _StatusPill extends StatelessWidget {
         Icon(
           ongoing ? Icons.play_circle_outline_rounded : Icons.event_outlined,
           size: 16,
-          color: ongoing ? Colors.white : const Color(0xFF21634F),
+          color: _foregroundColor,
         ),
         const SizedBox(width: 6),
         Text(
           label,
           style: TextStyle(
-            color: ongoing ? Colors.white : const Color(0xFF21634F),
+            color: _foregroundColor,
             fontSize: 10,
             fontWeight: FontWeight.w900,
             letterSpacing: .35,

@@ -19,6 +19,8 @@ class LocalEvent {
     required this.description,
     required this.attendeeCount,
     this.endDate,
+    this.startAt,
+    this.endAt,
     this.targetTrees = 0,
     this.verifiedTrees = 0,
     this.monitoringMetrics = defaultMonitoringMetrics,
@@ -50,7 +52,11 @@ class LocalEvent {
   /// The final day of the activity. A missing value means the activity is
   /// scheduled for one day only.
   final DateTime? endDate;
+  final DateTime? startAt;
+  final DateTime? endAt;
 
+  DateTime get effectiveStartDateTime => startAt ?? date;
+  DateTime get effectiveEndDateTime => endAt ?? effectiveEndDate;
   DateTime get effectiveEndDate => endDate ?? date;
   bool get spansMultipleDays =>
       effectiveEndDate.year != date.year ||
@@ -67,6 +73,12 @@ class LocalEvent {
 
     final start = parseDate(json['start_date'] as String);
     final end = parseDate(json['end_date'] as String);
+    final startAt = json['start_at'] is String
+        ? DateTime.tryParse(json['start_at'] as String)?.toLocal()
+        : null;
+    final endAt = json['end_at'] is String
+        ? DateTime.tryParse(json['end_at'] as String)?.toLocal()
+        : null;
     final rawBoundary = json['event_boundary'];
     final boundary = rawBoundary is String
         ? (jsonDecode(rawBoundary) as List<dynamic>? ?? const <dynamic>[])
@@ -79,7 +91,9 @@ class LocalEvent {
       id: 'api-${json['event_id']}',
       date: start,
       endDate: end,
-      time: 'All day',
+      startAt: startAt,
+      endAt: endAt,
+      time: _timeLabel(startAt, endAt),
       title: json['event_title'] as String? ?? 'EcoTrace event',
       location:
           (json['event_location'] as String?) ??
@@ -93,8 +107,31 @@ class LocalEvent {
           ? metrics.whereType<String>().toList()
           : defaultMonitoringMetrics,
       boundary: boundary is List
-          ? boundary.whereType<List>().map((point) => point.map((value) => (value as num).toDouble()).toList()).where((point) => point.length == 2).toList()
+          ? boundary
+                .whereType<List>()
+                .map(
+                  (point) =>
+                      point.map((value) => (value as num).toDouble()).toList(),
+                )
+                .where((point) => point.length == 2)
+                .toList()
           : const <List<double>>[],
     );
+  }
+
+  static String _timeLabel(DateTime? start, DateTime? end) {
+    if (start == null || end == null) return 'All day';
+    String format(DateTime value) {
+      final hour = value.hour == 0
+          ? 12
+          : value.hour > 12
+          ? value.hour - 12
+          : value.hour;
+      final minute = value.minute.toString().padLeft(2, '0');
+      final suffix = value.hour >= 12 ? 'PM' : 'AM';
+      return '$hour:$minute $suffix';
+    }
+
+    return '${format(start)} – ${format(end)}';
   }
 }

@@ -27,6 +27,7 @@ class NotificationStore {
     required int userId,
     String? eventName,
     String? eventId,
+    String? notificationCode,
   }) async {
     final preferences = await SharedPreferences.getInstance();
     final current = await read(userId);
@@ -44,6 +45,7 @@ class NotificationStore {
       'alert_type': alertType,
       'eventName': eventName,
       'eventId': eventId,
+      'notification_code': notificationCode,
       'published_at': DateTime.now().toUtc().toIso8601String(),
       'read': false,
     });

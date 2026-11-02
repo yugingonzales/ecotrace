@@ -57,6 +57,30 @@ not the admin web app source. Use `docs/phpmyadmin_schema_setup.md` to create a
 fresh test database from `docs/schema_v2.sql`; do not import it into a legacy or
 production database without a staged migration.
 
+### Admin Portal Features (as of 2026-11-01)
+
+The admin portal now includes 7 fully implemented modules:
+
+1. **Overview** - Dashboard with system stats and attention cards
+2. **Events** - Full CRUD with lifecycle automation
+3. **Submissions** - Review field verifications with approve/decline workflow
+4. **Map** - Interactive campus map with tree markers and boundaries
+5. **Analytics** - Charts and metrics visualization
+6. **Audit** - Complete activity tracking
+7. **Alerts** ⭐ NEW - Push notification management with 7 notification codes
+
+**Notification Integration:**
+The admin API persists alerts and exposes them through the authenticated alert feed. It does not currently deliver OS-level push notifications through FCM or another push provider. The supported notification codes are:
+- `platform_announcement` - General announcements; tap opens the announcements sheet
+- `upcoming_event` - New event published; tap opens the matching event details
+- `event_live` - Event started; backend timer creates it and tap opens the matching joined ongoing event's manage-activity/details sheet
+- `event_conclusion` - Event ended; backend timer creates it for joined participants and tap opens the matching event details
+- `event_extended` - Deadline extended; admin PATCH creates it for joined participants and tap opens the matching event details
+- `event_update` - Event details changed; tap opens the matching event details
+- `verification_update` - Submission reviewed; tap opens verification status
+
+The backend lifecycle timer runs every 60 seconds while the API process is alive. See `C:\xampp\htdocs\projects\ecotrace_admin\ALERT_MANAGEMENT_PROGRESS.md` for the cross-system contract and remaining routing work.
+
 ### Connecting to Backend API
 
 **Backend Setup:**
@@ -98,6 +122,16 @@ mocked-client tests; they are not evidence of a backend failure. See
 [`ai_instructions.md`](ai_instructions.md) is binding for repository work. Do
 not commit or push changes automatically.
 
+## Admin Portal Integration
+
+**Alert System (verified 2026-11-02):**
+The admin API has alert CRUD, event-linked recipient records, and a 60-second in-process lifecycle timer. The Flutter app routes all seven notification codes, including announcements and event extensions. This is feed-based alert delivery, not OS-level push delivery; missing event records are reported gracefully.
+
+See admin portal documentation at `C:\xampp\htdocs\projects\ecotrace_admin\ALERT_MANAGEMENT_PROGRESS.md` for:
+- Notification routing logic
+- `handleNotificationTap()` implementation example
+- Testing scenarios for each notification type
+
 ---
 
-**Last Updated:** 2026-10-16
+**Last Updated:** 2026-11-02

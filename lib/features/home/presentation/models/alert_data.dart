@@ -18,6 +18,8 @@ class AlertData {
     this.eventId,
     this.notificationCode,
     this.metadata = const <String, dynamic>{},
+    this.starCount = 0,
+    this.starred = false,
     this.read = false,
   });
 
@@ -34,23 +36,13 @@ class AlertData {
   final String? eventId;
   final String? notificationCode;
   final Map<String, dynamic> metadata;
+  final int starCount;
+  final bool starred;
   final bool read;
 
-  /// Only notifications with a concrete destination are actionable. Generic
-  /// announcements and alerts without the required event context remain
-  /// read-only.
-  bool get isActionable {
-    if (body.trim().isEmpty) return false;
-    if (notificationCode == 'verification_update') return true;
-    return eventId != null &&
-        switch (notificationCode) {
-          'event_live' ||
-          'upcoming_event' ||
-          'event_conclusion' ||
-          'event_update' => true,
-          _ => false,
-        };
-  }
+  /// Every alert opens an existing destination or the generic alert detail
+  /// view. Event alerts use their event context when it is available.
+  bool get isActionable => true;
 
   factory AlertData.fromApi(Map<String, dynamic> json) {
     final type = json['alert_type'] as String? ?? 'info';
@@ -83,6 +75,8 @@ class AlertData {
       eventId: _eventId(json['event_id']),
       notificationCode: json['notification_code'] as String?,
       metadata: _metadata(json['metadata']),
+      starCount: _intValue(json['star_count']),
+      starred: _boolValue(json['starred']),
     );
   }
 
@@ -118,6 +112,15 @@ class AlertData {
     if (value == null) return null;
     final text = value.toString();
     return text.startsWith('api-') ? text : 'api-$text';
+  }
+
+  static int _intValue(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+  static bool _boolValue(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    return '$value'.toLowerCase() == 'true';
   }
 
   static Map<String, dynamic> _metadata(dynamic value) {
