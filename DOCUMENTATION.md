@@ -66,7 +66,7 @@ dark-green contrast, lemon action accents, readable form spacing.
 
 ## 2. Current status
 
-**Current gates (2026-11-02): `flutter analyze` clean; admin web tests 122/122 passing.**
+**Current gates (2026-11-15): `flutter analyze` clean; focused verification tests pass; admin web tests 122/122 passing.**
 
 The alert/event integration was re-verified against both repositories on 2026-11-02. The Flutter app consumes the authenticated alert feed; OS-level push delivery is not implemented.
 
@@ -296,14 +296,13 @@ primary path.
 | `widgets/verification/evidence_capture.dart` | 3–5 camera photos + thumbnail strip |
 | `widgets/verification/step_rail.dart` | 4-dot progress indicator |
 
-> ⚠️ **PROXIMITY GATE IS CURRENTLY DISABLED.** `VerificationProximity.enforcementEnabled`
-> is `false` (`verification_proximity.dart:110`), so the flow is **mode → wizard**
-> and the check is skipped. This was done so the interface can be tested on a
-> desk, simulator, or device with no fix. The gate code, the 10 m rule, the
-> failure states and the retry path are untouched and return with one `true`.
-> Records captured this way have `distanceFromTreeMeters == null` — that is the
-> marker of an unverified position and must not be mistaken for proof the officer
-> was at the plant. **Restore before recording real field data.**
+> ✅ **LIVE PROXIMITY GATE ENABLED.** Production verification opens the live GPS
+> tree-finding screen before the wizard. The officer must be within **10 m** of
+> the target and have GPS accuracy of **10 m or better** before continuing.
+> Permission/service failures, poor accuracy, tracking cleanup, recentering, and
+> finder-to-wizard navigation are handled. Injected position sources remain
+> available for deterministic tests. Server-side validation is still required
+> when authenticated submission is connected.
 
 **Design decisions.** The 10 m radius widens by GPS accuracy, capped at 30 m —
 it asks "could this officer be within 10 m of this plant?" rather than imposing a
@@ -757,7 +756,8 @@ See `C:\xampp\htdocs\projects\ecotrace_admin\ADMIN_SETUP.md` for setup instructi
 
 - Verification records are **lost on restart** (`MapScreen._verifiedStatuses`).
 - Joined-event participation is restored from the local cache; failed mutations are not queued offline.
-- The proximity gate is **disabled**; records made now have no position proof.
+- The live proximity gate is enabled for production verification: distance must be **≤10 m** and GPS accuracy must be **≤10 m**. Server-side validation is still required when backend submission is connected.
+- Evidence capture currently preserves local camera file paths in the wizard draft; timestamp/GPS metadata, file validation, authenticated multipart upload, and protected evidence storage remain open work.
 - Authentication passwords are sent only to the API; the mobile session stores no password or password hash.
 
 ---
@@ -778,7 +778,9 @@ All questions previously raised are closed. Recorded so they are not re-litigate
 | 8 | Measurement units | **Both in centimetres.** `MeasurementLimits.metresToCentimetres` and the validator's `unitToCm` parameter were removed so the two fields cannot disagree |
 | 9 | Gate button copy | **"Continue"**, not a repeat of "Start verification" |
 | 10 | Map control placement | All actions on the **left rail** |
-| 11 | Header top margin | **2 dp**, centralized in `EcoTraceHeader.topPadding` (was 16, then 8, then 2 — it had been written out four times and drifted) |
+| 11 | GPS verification gate | Live location stream; distance **≤10 m** and GPS accuracy **≤10 m** before the wizard opens |
+| 12 | Evidence policy | Manual camera capture only; **3 required, 5 maximum**, with preview, retake, remove, and draft preservation |
+| 13 | Header top margin | **2 dp**, centralized in `EcoTraceHeader.topPadding` (was 16, then 8, then 2 — it had been written out four times and drifted) |
 | 12 | Launch flow | **Restore splash → login → shell** — `EcoTraceApp` starts at `SplashScreen`, which transitions to `StaffAuthScreen` and then to `AppShell` on submit. `kSplashSequenceDuration` is exposed so the launch test can outrun the animation instead of duplicating the timings |
 | 13 | Bottom-nav centre | **"View field progress"** — confirm with the product owner, don't revert |
 
@@ -806,6 +808,15 @@ number recorded in any log.
 ---
 
 ## 11. Progress log
+
+### 2026-11-15 — live GPS verification and camera evidence
+
+- Added the production live GPS tree-finding screen before verification: target/officer markers, guide line, accuracy circle, distance, GPS accuracy, recenter, and start/stop tracking.
+- Added location permission/service errors, poor-accuracy handling, stream cleanup, and correct finder-to-wizard navigation.
+- Enforced the hard client gates of distance **≤10 m** and GPS accuracy **≤10 m**; injected position sources remain available for deterministic tests.
+- Connected the wizard's manual camera evidence step to `image_picker`; previews, retake/reselect, remove, 3–5 photo limits, and draft retention are implemented.
+- Validation completed: `flutter analyze`, focused verification tests, formatting, and `git diff --check` passed.
+- Remaining integration work: authenticated multipart `POST /api/submissions`, evidence storage, server-side proximity/GPS/photo validation, timestamp/GPS metadata, file validation, duplicate detection, and transaction rollback.
 
 | 2026-10-04 | Dashboard system-bar behavior | Documented that the Dashboard header stays below the top safe-area inset; `AnnotatedRegion<SystemUiOverlayStyle>` colors the status-bar inset `#0A3D2E` with light icons, while the bottom navigation/system inset remains canvas-colored with dark icons | analyze ✅ · 89/89 ✅ |
 
@@ -884,3 +895,32 @@ Merged on 2026-10-03 from these ten files, all deleted in the same change
 ---
 
 *Maintained as the single source of truth. `ai_instructions.md` is binding.*
+
+
+## Event date-time and lifecycle contract
+
+The admin portal stores both date-only and precise date-time values for events. The Flutter application must prefer the timestamp fields when they are present and retain date-only fallback behavior for legacy records.
+
+| Field | Contract |
+|---|---|
+| `start_date` | Calendar start date; retained for compatibility and date navigation |
+| `end_date` | Calendar end date; retained for compatibility and multi-day display |
+| `start_at` | ISO-8601 event start timestamp |
+| `end_at` | ISO-8601 event end timestamp |
+
+The backend rejects an `end_at` value earlier than `start_at`. The lifecycle worker evaluates these timestamps every 60 seconds:
+
+- `event_live`: emitted when `start_at` is reached.
+- `event_closing`: emitted once when the event has started and `end_at` is within two days. The database `closing_at` value prevents duplicates.
+- `event_conclusion`: emitted when `end_at` is reached and the event is completed.
+
+### Event status presentation
+
+`EventCard` uses status-specific colors so upcoming and closing events are visually distinct:
+
+- **UPCOMING**: sky blue card accent (`#87CEEB`) and light sky-blue status pill.
+- **ONGOING**: green card accent and green status pill.
+- **CLOSING SOON**: red card accent (`#E53935`) and light red status pill.
+- Historical events: muted gray-green styling.
+
+Do not infer status from the calendar date alone when `start_at` or `end_at` is available. Use `LocalEvent.effectiveStartDateTime` and `LocalEvent.effectiveEndDateTime` so labels, grouping, filtering, and alert navigation remain consistent with the server.

@@ -9,7 +9,7 @@ review workflow.
 > [`DOCUMENTATION.md`](DOCUMENTATION.md) is the single source of truth for the
 > admin web app/backend handoff and the Flutter application.
 >
-> **Updated 2026-10-16:** Authenticated event participation and joined-event synchronization are implemented across the Flutter app and Node/MariaDB API. Backend connection guides are available in the admin portal at
+> **Updated 2026-11-15:** Live GPS tree finding and manual camera evidence capture are implemented in the verification flow. Authenticated backend submission and evidence storage remain pending. Backend connection guides are available in the admin portal at
 > `C:\xampp\htdocs\projects\ecotrace_admin\SERVER_STARTUP_AND_FLUTTER_CONNECTION.md`
 
 ## Quick facts
@@ -30,8 +30,18 @@ review workflow.
 cd C:\flutter_workspace\ecotrace
 flutter pub get
 flutter analyze      # clean
-flutter test         # targeted tests pass; full suite retains known shell/connectivity pumpAndSettle timeouts
+flutter test test/features/field_verification/verification_wizard_test.dart test/features/field_verification/verification_test.dart
+# focused verification tests pass; full suite retains known shell/connectivity pumpAndSettle timeouts
 ```
+
+### Verification workflow progress — 2026-11-15
+
+- The production verification flow opens a live GPS tree-finding screen before the wizard.
+- The finder shows the target and officer positions, guide line, accuracy circle, distance, GPS accuracy, recenter, and tracking controls.
+- Verification is gated at distance **≤10 m** and GPS accuracy **≤10 m**; permission, service, poor-accuracy, stream cleanup, and navigation cases are handled.
+- The manual evidence step uses `image_picker` camera capture with previews, retake/reselect, remove, draft preservation, and a minimum of 3 / maximum of 5 photos.
+- No image recognition or camera-based status/approval logic is used.
+- The current Flutter upload remains a local progress placeholder; authenticated multipart submission and protected evidence storage are not implemented yet.
 
 ## Mobile application
 
@@ -114,10 +124,11 @@ See `C:\xampp\htdocs\projects\ecotrace_admin\SERVER_STARTUP_AND_FLUTTER_CONNECTI
 
 ## Known limitations
 
-The proximity gate is currently disabled for UI testing. The two failing login
-widget tests still depend on a real HTTP request and should be converted to
-mocked-client tests; they are not evidence of a backend failure. See
-`DOCUMENTATION.md` for the complete queue and verification notes.
+The proximity gate is enabled in the production verification flow and requires
+both distance ≤10 m and GPS accuracy ≤10 m. The two failing login widget tests
+still depend on a real HTTP request and should be converted to mocked-client
+tests; they are not evidence of a backend failure. See `DOCUMENTATION.md` for
+the complete queue and verification notes.
 
 [`ai_instructions.md`](ai_instructions.md) is binding for repository work. Do
 not commit or push changes automatically.
@@ -134,4 +145,24 @@ See admin portal documentation at `C:\xampp\htdocs\projects\ecotrace_admin\ALERT
 
 ---
 
-**Last Updated:** 2026-11-02
+**Last Updated:** 2026-11-15
+
+
+## Event times, statuses, and colors
+
+Events returned by the API include calendar dates plus optional ISO-8601 timestamps:
+
+- `start_at` defines the precise time an event begins.
+- `end_at` defines the precise time an event ends.
+- Events without these timestamps use their date-only values for backward compatibility.
+
+The app compares the complete timestamps when grouping and labeling events:
+
+| Label | Meaning | Card accent |
+|---|---|---|
+| **UPCOMING** | The event has not started | Sky blue (`#87CEEB`) |
+| **ONGOING** | The current time is within the event window | Green |
+| **CLOSING SOON** | The event has started and ends within two days | Red (`#E53935`) |
+| Past/completed | The event end time has passed | Muted historical styling |
+
+The API lifecycle worker creates `event_live`, `event_closing`, and `event_conclusion` alerts from the same timestamp window. Closing alerts are delivered once to joined participants; the app routes them to the related event.

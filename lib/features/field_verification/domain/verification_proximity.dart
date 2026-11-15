@@ -107,19 +107,15 @@ class GeolocatorPositionSource implements PositionSource {
 class VerificationProximity {
   const VerificationProximity._();
 
-  /// TEMPORARY TEST BYPASS — set to `true` to put the proximity gate back.
-  static bool enforcementEnabled = false;
+  /// Proximity enforcement is always enabled for real verification.
+  static bool enforcementEnabled = true;
 
-  ///
   static const double maxDistanceMeters = 10.0;
+  static const double maxAccuracyToleranceMeters = 10.0;
 
-  static const double maxAccuracyToleranceMeters = 30.0;
-
-  /// Within range when the distance fits inside the allowance, the allowance
-  /// being the radius widened by the fix's own reported error.
-  ///
-  static bool isAcceptable({required double meters, required double accuracy}) {
-    final allowance = maxDistanceMeters + accuracy;
-    return meters <= allowance && accuracy <= maxAccuracyToleranceMeters;
-  }
+  /// A verification is eligible only when both independent hard gates pass.
+  static bool isAcceptable({
+    required double meters,
+    required double accuracy,
+  }) => meters <= maxDistanceMeters && accuracy <= maxAccuracyToleranceMeters;
 }

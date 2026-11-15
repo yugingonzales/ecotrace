@@ -14,18 +14,21 @@ TreeRecord buildRecord(VerificationDraft draft) => draft.toRecord(
 
 void main() {
   group('PlantStatus', () {
-    test('missing is the only status that needs no evidence or measurements', () {
-      expect(PlantStatus.missing.requiresEvidence, isFalse);
-      expect(PlantStatus.missing.requiresMeasurements, isFalse);
-      for (final status in [
-        PlantStatus.alive,
-        PlantStatus.damaged,
-        PlantStatus.dead,
-      ]) {
-        expect(status.requiresEvidence, isTrue, reason: '$status');
-        expect(status.requiresMeasurements, isTrue, reason: '$status');
-      }
-    });
+    test(
+      'missing is the only status that needs no evidence or measurements',
+      () {
+        expect(PlantStatus.missing.requiresEvidence, isFalse);
+        expect(PlantStatus.missing.requiresMeasurements, isFalse);
+        for (final status in [
+          PlantStatus.alive,
+          PlantStatus.damaged,
+          PlantStatus.dead,
+        ]) {
+          expect(status.requiresEvidence, isTrue, reason: '$status');
+          expect(status.requiresMeasurements, isTrue, reason: '$status');
+        }
+      },
+    );
 
     test('every status has a distinct label', () {
       final labels = PlantStatus.values.map((s) => s.label).toSet();
@@ -57,11 +60,11 @@ void main() {
       );
     });
 
-    test('a sloppy fix is given the benefit of the doubt', () {
-      // 11 m away but only accurate to 20 m — plausibly standing on the tree.
+    test('rejects a fix with accuracy worse than 10 m', () {
+      // The verification gate requires both distance <= 10 m and accuracy <= 10 m.
       expect(
-        VerificationProximity.isAcceptable(meters: 11.0, accuracy: 20.0),
-        isTrue,
+        VerificationProximity.isAcceptable(meters: 2.0, accuracy: 20.0),
+        isFalse,
       );
     });
 
@@ -135,7 +138,10 @@ void main() {
         photoPaths: ['/tmp/a.jpg'],
       );
 
-      final cleared = draft.copyWith(clearMeasurements: true, clearPhotos: true);
+      final cleared = draft.copyWith(
+        clearMeasurements: true,
+        clearPhotos: true,
+      );
 
       expect(cleared.dbhCm, isNull);
       expect(cleared.crownDimensionCm, isNull);
@@ -180,10 +186,7 @@ void main() {
     });
 
     test('blank notes are stored as null rather than an empty string', () {
-      const draft = VerificationDraft(
-        status: PlantStatus.alive,
-        notes: '   ',
-      );
+      const draft = VerificationDraft(status: PlantStatus.alive, notes: '   ');
       expect(buildRecord(draft).notes, isNull);
     });
 

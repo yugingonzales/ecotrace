@@ -37,8 +37,8 @@ class _EvidenceCaptureState extends State<EvidenceCapture> {
 
   int get _remaining => widget.maxPhotos - widget.photoPaths.length;
 
-  Future<void> _capture() async {
-    if (_capturing || _remaining <= 0) return;
+  Future<void> _capture({int? replaceIndex}) async {
+    if (_capturing || (replaceIndex == null && _remaining <= 0)) return;
     setState(() => _capturing = true);
     try {
       final picked = await (widget.picker ?? ImagePicker()).pickImage(
@@ -47,7 +47,13 @@ class _EvidenceCaptureState extends State<EvidenceCapture> {
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
-      widget.onChanged([...widget.photoPaths, picked.path]);
+      final updated = [...widget.photoPaths];
+      if (replaceIndex == null) {
+        updated.add(picked.path);
+      } else if (replaceIndex < updated.length) {
+        updated[replaceIndex] = picked.path;
+      }
+      widget.onChanged(updated.take(widget.maxPhotos).toList());
     } on Object catch (error) {
       if (!mounted) return;
       // Camera denied, no camera, or the activity was reclaimed. The officer
@@ -106,10 +112,14 @@ class _EvidenceCaptureState extends State<EvidenceCapture> {
           spacing: 10,
           runSpacing: 10,
           children: [
-            for (final path in photoPaths)
+            for (var index = 0; index < photoPaths.length; index++)
               _Thumb(
-                path: path,
-                onRemove: () => widget.onChanged([...photoPaths]..remove(path)),
+                path: photoPaths[index],
+                onRetake: () => _capture(replaceIndex: index),
+                onRemove: () {
+                  final updated = [...photoPaths]..removeAt(index);
+                  widget.onChanged(updated);
+                },
               ),
             if (remaining > 0)
               _AddTile(onTap: _capture, label: 'Take photo', busy: _capturing),
@@ -121,45 +131,74 @@ class _EvidenceCaptureState extends State<EvidenceCapture> {
 }
 
 class _Thumb extends StatelessWidget {
-  const _Thumb({required this.path, required this.onRemove});
+  const _Thumb({
+    required this.path,
+    required this.onRetake,
+    required this.onRemove,
+  });
 
   final String path;
+  final VoidCallback onRetake;
   final VoidCallback onRemove;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image.file(
-          File(path),
-          width: 84,
-          height: 84,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Container(
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onRetake,
+    child: Stack(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.file(
+            File(path),
             width: 84,
             height: 84,
-            color: EcoTraceColors.border,
-            child: const Icon(Icons.broken_image, size: 20),
-          ),
-        ),
-      ),
-      Positioned(
-        top: 0,
-        right: 0,
-        child: GestureDetector(
-          onTap: onRemove,
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: const BoxDecoration(
-              color: EcoTraceColors.error,
-              shape: BoxShape.circle,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              width: 84,
+              height: 84,
+              color: EcoTraceColors.border,
+              child: const Icon(Icons.broken_image, size: 20),
             ),
-            child: const Icon(Icons.close, size: 12, color: Colors.white),
           ),
         ),
-      ),
-    ],
+        Positioned(
+          left: 4,
+          bottom: 4,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Colors.black54,
+              borderRadius: BorderRadius.all(Radius.circular(6)),
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                'Retake',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: GestureDetector(
+            onTap: onRemove,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                color: EcoTraceColors.error,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close, size: 12, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 

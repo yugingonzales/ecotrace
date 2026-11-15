@@ -78,6 +78,7 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
         _draft = _draft.copyWith(
           dbhCm: double.tryParse(_dbh.text.trim()),
           crownDimensionCm: double.tryParse(_crown.text.trim()),
+          notes: _notes.text,
         );
       });
     }
@@ -103,6 +104,7 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
   /// Uploads the record and its photo evidence, reporting progress as it goes.
   Future<void> _submit() async {
     if (_submitting) return;
+    _draft = _draft.copyWith(notes: _notes.text);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (!_draft.hasStatus) {
       setState(() => _step = VerificationStep.status);

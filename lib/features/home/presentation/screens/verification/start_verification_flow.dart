@@ -7,6 +7,7 @@ import '../../../../field_verification/domain/verification_proximity.dart';
 import '../../models/map_tree.dart';
 import '../../models/local_event.dart';
 import 'analysis_mode_screen.dart';
+import 'tree_finding_screen.dart';
 import 'verification_wizard_screen.dart';
 
 /// Entry point for "Start Verification".
@@ -37,6 +38,7 @@ class _StartVerificationFlowState extends State<StartVerificationFlow> {
   /// Guards the temporary bypass below, which would otherwise re-push the
   /// wizard on every rebuild while it is open.
   bool _openingWizard = false;
+  bool _openingFinder = false;
 
   @override
   void initState() {
@@ -47,7 +49,10 @@ class _StartVerificationFlowState extends State<StartVerificationFlow> {
   /// app is not holding a GPS session open behind the mode choice.
   void _onManualChosen(AnalysisMode _) {
     setState(() => _manualChosen = true);
-    if (VerificationProximity.enforcementEnabled) _checkProximity();
+    if (widget.positionSource != null &&
+        VerificationProximity.enforcementEnabled) {
+      _checkProximity();
+    }
   }
 
   Future<void> _checkProximity() async {
@@ -64,6 +69,11 @@ class _StartVerificationFlowState extends State<StartVerificationFlow> {
 
   /// Opens the wizard and forwards the finished record back to the map, so
   /// the caller still sees exactly one record come out of the whole flow.
+  Future<void> _openWizardFromFinder() async {
+    Navigator.of(context).pop();
+    await _openWizard();
+  }
+
   Future<void> _openWizard() async {
     final record = await Navigator.of(context).push<TreeRecord>(
       MaterialPageRoute(
@@ -88,6 +98,22 @@ class _StartVerificationFlowState extends State<StartVerificationFlow> {
         onManualChosen: _onManualChosen,
       );
     }
+    if (widget.positionSource == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_openingFinder) {
+          _openingFinder = true;
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TreeFindingScreen(
+                tree: widget.tree,
+                onVerify: _openWizardFromFinder,
+              ),
+            ),
+          );
+        }
+      });
+      return _scaffold(const SizedBox.shrink());
+    }
     if (!VerificationProximity.enforcementEnabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_openingWizard) {
@@ -95,8 +121,6 @@ class _StartVerificationFlowState extends State<StartVerificationFlow> {
           _openWizard();
         }
       });
-      // The wizard is pushed on the next frame; hold a blank scaffold so
-      // there is no half-built gate (or null result) behind it.
       return _scaffold(const SizedBox.shrink());
     }
     if (_checking) {
