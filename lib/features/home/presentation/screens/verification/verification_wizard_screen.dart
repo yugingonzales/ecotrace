@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../../core/loading/loading_views.dart';
@@ -5,6 +7,8 @@ import '../../../../../core/theme/app_theme.dart';
 import '../../../../field_verification/domain/measurement_limits.dart';
 import '../../../../field_verification/domain/tree_record.dart';
 import '../../../../field_verification/domain/verification_draft.dart';
+import '../../../../field_verification/domain/verification_draft_store.dart';
+import '../../../../field_verification/data/verification_submission_client.dart';
 import '../../models/local_event.dart';
 import '../../models/map_tree.dart';
 import '../../widgets/verification/evidence_capture.dart';
@@ -19,6 +23,8 @@ class VerificationWizardScreen extends StatefulWidget {
     super.key,
     required this.tree,
     this.distanceFromTreeMeters,
+    this.gpsAccuracyMeters,
+    this.eventId,
     this.monitoringMetrics = defaultMonitoringMetrics,
   });
 
@@ -26,6 +32,8 @@ class VerificationWizardScreen extends StatefulWidget {
 
   /// Distance reported by the proximity gate, carried through for the record.
   final double? distanceFromTreeMeters;
+  final double? gpsAccuracyMeters;
+  final int? eventId;
   final List<String> monitoringMetrics;
 
   bool get collectsMeasurements => monitoringMetrics.any(
@@ -46,9 +54,33 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
   final _notes = TextEditingController();
 
   VerificationStep _step = VerificationStep.status;
-  VerificationDraft _draft = const VerificationDraft();
+  VerificationDraft _draft = VerificationDraft();
+  final VerificationDraftStore _draftStore = const VerificationDraftStore();
+  final VerificationSubmissionClient _submissionClient =
+      VerificationSubmissionClient();
   bool _submitting = false;
   double _uploadProgress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreDraft());
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await _draftStore.read(widget.tree.id);
+    if (!mounted || saved == null) return;
+    setState(() {
+      _draft = saved;
+      _dbh.text = saved.dbhCm?.toString() ?? '';
+      _crown.text = saved.crownDimensionCm?.toString() ?? '';
+      _notes.text = saved.notes;
+    });
+  }
+
+  void _persistDraft() {
+    unawaited(_draftStore.write(widget.tree.id, _draft));
+  }
 
   @override
   void dispose() {
@@ -67,6 +99,7 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
         _draft = _draft.copyWith(clearMeasurements: true, clearPhotos: true);
       }
     });
+    _persistDraft();
   }
 
   /// Advances a step, persisting the measurements on the way past so values
@@ -81,6 +114,7 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
           notes: _notes.text,
         );
       });
+      _persistDraft();
     }
     setState(() => _step = step);
   }
@@ -123,12 +157,25 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
       return;
     }
 
+    if (widget.eventId == null ||
+        widget.distanceFromTreeMeters == null ||
+        widget.gpsAccuracyMeters == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('An active event and GPS accuracy are required.'),
+          backgroundColor: EcoTraceColors.error,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _submitting = true;
       _uploadProgress = 0;
     });
     try {
       await _upload();
+      unawaited(_draftStore.remove(widget.tree.id));
     } on Object {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -154,19 +201,18 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
     );
   }
 
-  /// Stands in for the multipart upload of [TreeRecord] plus each photo.
-  ///
-  /// The real implementation drives [_uploadProgress] from the socket's
-  /// `onProgress` callback; stepping it here keeps the wizard's progress UI
-  /// honest about what the final code will look like.
   Future<void> _upload() async {
-    final files = widget.collectsPhotos && _draft.needsEvidence
-        ? _draft.photoPaths.length + 1
-        : 1;
-    for (var sent = 1; sent <= files; sent++) {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-      if (mounted) setState(() => _uploadProgress = sent / files);
-    }
+    await _submissionClient.submit(
+      clientSubmissionId: _draft.submissionId,
+      treeId: '${widget.tree.serverTreeId ?? widget.tree.id}',
+      eventId: widget.eventId!,
+      draft: _draft,
+      latitude: widget.tree.lat,
+      longitude: widget.tree.lng,
+      distanceFromTreeMeters: widget.distanceFromTreeMeters!,
+      gpsAccuracyMeters: widget.gpsAccuracyMeters!,
+    );
+    if (mounted) setState(() => _uploadProgress = 1);
   }
 
   @override
@@ -228,9 +274,12 @@ class _VerificationWizardScreenState extends State<VerificationWizardScreen> {
                       key: const ValueKey('step-evidence'),
                       photoPaths: _draft.photoPaths,
                       isMissing: isMissing || !widget.collectsPhotos,
-                      onChanged: (paths) => setState(
-                        () => _draft = _draft.copyWith(photoPaths: paths),
-                      ),
+                      onChanged: (paths) {
+                        setState(
+                          () => _draft = _draft.copyWith(photoPaths: paths),
+                        );
+                        _persistDraft();
+                      },
                     ),
                     VerificationStep.review => _ReviewStep(
                       key: const ValueKey('step-review'),

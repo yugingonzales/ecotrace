@@ -62,11 +62,32 @@ The Flutter map transcribes the admin portal's data into
 Preserve this visual language: compact mobile screens, rounded controls, strong
 dark-green contrast, lemon action accents, readable form spacing.
 
+### Cross-platform tree map markers
+
+The Flutter map must remain visually and semantically consistent with the EcoTrace
+admin portal at `C:/xampp/htdocs/projects/ecotrace_admin`. The admin portal's
+`src/lib/trees.js` is the canonical marker contract; Flutter implements the same
+contract in `map_tree.dart` and `tree_marker.dart`.
+
+| Status | Shared marker color | Marker behavior |
+|---|---|---|
+| `verified` | `#0D6E4F` | Verified and healthy tree |
+| `pending` | `#FFD600` | Pending verification; use a dark contrasting glyph |
+| `incident` | `#C74545` | Incident or declined verification; show a white `!` badge |
+| `unverified` | `#8EB3A0` | Unverified or missing tree; use a dark contrasting glyph |
+
+All platforms use a tree glyph inside a status-colored circular marker with a white
+outline and shadow. Selection/event emphasis may change marker size or outer
+highlight only; it must not change the status color. Keep these status keys and
+hex values synchronized whenever either map implementation changes.
+
 ---
 
 ## 2. Current status
 
-**Current gates (2026-11-15): `flutter analyze` clean; focused verification tests pass; admin web tests 122/122 passing.**
+**Current gates (2026-12-01): `flutter analyze` clean; focused verification tests pass; admin web tests 122/122 passing.**
+
+The verification upload path is now implemented: Flutter sends authenticated multipart `POST /api/submissions` with the stable draft UUID, numeric tree/event IDs, plant data, telemetry, timestamp, and repeated photo parts. Drafts remain available after failures and are removed only after a successful `200`/`201` response. The backend performs the corresponding validation and idempotency checks; live authenticated end-to-end testing and expanded multipart/retry coverage remain follow-up work.
 
 The alert/event integration was re-verified against both repositories on 2026-11-02. The Flutter app consumes the authenticated alert feed; OS-level push delivery is not implemented.
 
@@ -774,7 +795,7 @@ All questions previously raised are closed. Recorded so they are not re-litigate
 | 4 | Seed data | Keep the same four event identities/titles, moved relative to today |
 | 5 | Comment rule (§2.B) | **New code only.** Existing architectural doc comments are the *whys* the rule preserves; do not sweep them |
 | 6 | Verification order | **Mode choice → gate → wizard** (was gate → mode). No GPS session is opened behind a screen the officer may back out of |
-| 7 | Proximity radius | **10 m**, widened by GPS accuracy, capped at 30 m |
+| 7 | Proximity radius | **10 m hard maximum**; the client requires both distance **≤10 m** and GPS accuracy **≤10 m**. No accuracy-based widening is used. |
 | 8 | Measurement units | **Both in centimetres.** `MeasurementLimits.metresToCentimetres` and the validator's `unitToCm` parameter were removed so the two fields cannot disagree |
 | 9 | Gate button copy | **"Continue"**, not a repeat of "Start verification" |
 | 10 | Map control placement | All actions on the **left rail** |

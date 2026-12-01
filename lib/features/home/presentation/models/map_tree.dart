@@ -72,13 +72,19 @@ extension TreeStatusX on TreeStatus {
     TreeStatus.unverified => 'Unverified',
   };
 
-  /// Marker/pill color, matching the admin portal (`trees.ts` `STATUS` map).
+  /// Marker/legend color shared with the EcoTrace admin portal.
   Color get color => switch (this) {
-    TreeStatus.verified => const Color(0xFF2F9E6E),
-    TreeStatus.pending => const Color(0xFFD9902B),
-    TreeStatus.incident => const Color(0xFFDC3A3A),
-    TreeStatus.unverified => const Color(0xFF9AA1A9),
+    TreeStatus.verified => const Color(0xFF0D6E4F),
+    TreeStatus.pending => const Color(0xFFFFD600),
+    TreeStatus.incident => const Color(0xFFC74545),
+    TreeStatus.unverified => const Color(0xFF8EB3A0),
   };
+
+  /// Contrasting tree glyph color shared with the admin marker SVG.
+  Color get glyphColor {
+    final luminance = color.computeLuminance();
+    return luminance > 0.6 ? const Color(0xFF1F2D28) : Colors.white;
+  }
 }
 
 /// A georeferenced tree from the admin portal inventory.
@@ -100,6 +106,7 @@ class MapTree {
         : date;
     return MapTree(
       id: json['tree_code'] as String? ?? '',
+      serverTreeId: (json['tree_id'] as num?)?.toInt(),
       lat: (json['latitude'] as num).toDouble(),
       lng: (json['longitude'] as num).toDouble(),
       status: status,
@@ -128,6 +135,7 @@ class MapTree {
 
   const MapTree({
     required this.id,
+    this.serverTreeId,
     required this.lat,
     required this.lng,
     required this.status,
@@ -140,6 +148,9 @@ class MapTree {
 
   /// Admin tree tag, e.g. `TRE-0892`.
   final String id;
+
+  /// Numeric foreign key used by authenticated submission writes.
+  final int? serverTreeId;
 
   final double lat;
   final double lng;
@@ -175,6 +186,7 @@ class MapTree {
   /// Returns a copy with the given fields replaced. Used to reflect a field
   /// verification in the map without mutating the shared const inventory.
   MapTree copyWith({
+    int? serverTreeId,
     double? lat,
     double? lng,
     TreeStatus? status,
@@ -185,6 +197,7 @@ class MapTree {
     List<String>? photos,
   }) => MapTree(
     id: id,
+    serverTreeId: serverTreeId ?? this.serverTreeId,
     lat: lat ?? this.lat,
     lng: lng ?? this.lng,
     status: status ?? this.status,

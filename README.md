@@ -41,7 +41,8 @@ flutter test test/features/field_verification/verification_wizard_test.dart test
 - Verification is gated at distance **≤10 m** and GPS accuracy **≤10 m**; permission, service, poor-accuracy, stream cleanup, and navigation cases are handled.
 - The manual evidence step uses `image_picker` camera capture with previews, retake/reselect, remove, draft preservation, and a minimum of 3 / maximum of 5 photos.
 - No image recognition or camera-based status/approval logic is used.
-- The current Flutter upload remains a local progress placeholder; authenticated multipart submission and protected evidence storage are not implemented yet.
+- Verification uploads now use authenticated multipart `POST /api/submissions`; drafts retain their stable submission UUID after failure and are removed only after a successful `200`/`201` response.
+- The map tree markers follow the admin portal's shared four-status icon and color contract; see `DOCUMENTATION.md` for the exact palette and incident badge behavior.
 
 ## Mobile application
 

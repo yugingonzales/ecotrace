@@ -79,8 +79,7 @@ class _MapCanvasState extends State<MapCanvas> {
     ),
   );
 
-  List<MapTree> get _visibleTrees =>
-      (widget.trees ?? const <MapTree>[])
+  List<MapTree> get _visibleTrees => (widget.trees ?? const <MapTree>[])
       .where(
         (tree) => widget.zoneFilter == null || tree.zone == widget.zoneFilter,
       )
@@ -183,7 +182,9 @@ class _MapCanvasState extends State<MapCanvas> {
                   ),
                   child: TreeMarker(
                     code: tree.id,
+                    status: tree.status,
                     color: tree.color,
+                    glyphColor: tree.status.glyphColor,
                     selected: selectedTreeId == tree.id,
                     onTap: () => onTreeSelected(tree),
                   ),

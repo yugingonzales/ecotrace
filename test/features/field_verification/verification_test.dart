@@ -1,8 +1,9 @@
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:ecotrace/features/field_verification/domain/measurement_limits.dart';
 import 'package:ecotrace/features/field_verification/domain/tree_record.dart';
 import 'package:ecotrace/features/field_verification/domain/verification_draft.dart';
 import 'package:ecotrace/features/field_verification/domain/verification_proximity.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 TreeRecord buildRecord(VerificationDraft draft) => draft.toRecord(
   treeId: 'TRE-0001',
@@ -118,20 +119,20 @@ void main() {
 
   group('VerificationDraft', () {
     test('an empty draft demands both measurements and evidence', () {
-      const draft = VerificationDraft();
+      final draft = VerificationDraft();
       expect(draft.hasStatus, isFalse);
       expect(draft.needsMeasurements, isTrue);
       expect(draft.needsEvidence, isTrue);
     });
 
     test('a missing plant demands neither', () {
-      const draft = VerificationDraft(status: PlantStatus.missing);
+      final draft = VerificationDraft(status: PlantStatus.missing);
       expect(draft.needsMeasurements, isFalse);
       expect(draft.needsEvidence, isFalse);
     });
 
     test('copyWith can clear measurements, which a plain merge cannot', () {
-      const draft = VerificationDraft(
+      final draft = VerificationDraft(
         status: PlantStatus.alive,
         dbhCm: 24.5,
         crownDimensionCm: 450,
@@ -152,7 +153,7 @@ void main() {
     test('a missing plant cannot leak stale measurements into the record', () {
       // Reproduces the field case: the officer measures and photographs, then
       // realises at review that they are at the wrong plot.
-      const draft = VerificationDraft(
+      final draft = VerificationDraft(
         status: PlantStatus.missing,
         dbhCm: 24.5,
         crownDimensionCm: 450,
@@ -168,7 +169,7 @@ void main() {
     });
 
     test('a completed record is pending and sourced from manual entry', () {
-      const draft = VerificationDraft(
+      final draft = VerificationDraft(
         status: PlantStatus.alive,
         dbhCm: 24.5,
         crownDimensionCm: 450,
@@ -186,12 +187,12 @@ void main() {
     });
 
     test('blank notes are stored as null rather than an empty string', () {
-      const draft = VerificationDraft(status: PlantStatus.alive, notes: '   ');
+      final draft = VerificationDraft(status: PlantStatus.alive, notes: '   ');
       expect(buildRecord(draft).notes, isNull);
     });
 
     test('notes are trimmed', () {
-      const draft = VerificationDraft(
+      final draft = VerificationDraft(
         status: PlantStatus.alive,
         notes: '  buttress damage  ',
       );
@@ -199,7 +200,7 @@ void main() {
     });
 
     test('the photo list is unmodifiable so the record cannot drift', () {
-      const draft = VerificationDraft(
+      final draft = VerificationDraft(
         status: PlantStatus.alive,
         photoPaths: ['/tmp/a.jpg'],
       );
@@ -208,6 +209,47 @@ void main() {
         throwsUnsupportedError,
       );
     });
+  });
+
+  group('VerificationDraft persistence data', () {
+    test('round trips fields and preserves the submission id', () {
+      final original = VerificationDraft(
+        submissionId: '11111111-2222-4333-8444-555555555555',
+        status: PlantStatus.damaged,
+        dbhCm: 24.5,
+        crownDimensionCm: 450,
+        notes: 'broken branch',
+        photoPaths: ['/tmp/a.jpg', '/tmp/b.jpg'],
+      );
+
+      final restored = VerificationDraft.fromJson(original.toJson());
+
+      expect(restored.submissionId, original.submissionId);
+      expect(restored.status, PlantStatus.damaged);
+      expect(restored.dbhCm, 24.5);
+      expect(restored.crownDimensionCm, 450);
+      expect(restored.notes, 'broken branch');
+      expect(restored.photoPaths, ['/tmp/a.jpg', '/tmp/b.jpg']);
+    });
+
+    test(
+      'creates UUID-shaped ids and assigns a different id to new drafts',
+      () {
+        final first = VerificationDraft();
+        final second = VerificationDraft();
+
+        expect(
+          first.submissionId,
+          matches(
+            RegExp(
+              r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+            ),
+          ),
+        );
+        expect(second.submissionId, isNot(first.submissionId));
+        expect(first.copyWith(notes: 'retry').submissionId, first.submissionId);
+      },
+    );
   });
 
   group('MeasurementLimits', () {

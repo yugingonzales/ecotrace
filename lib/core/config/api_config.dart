@@ -6,7 +6,7 @@ class ApiConfig {
   // flutter run --dart-define=ECOTRACE_API_BASE_URL=http://YOUR_PC_LAN_IP:3000/api
   static const String baseUrl = String.fromEnvironment(
     'ECOTRACE_API_BASE_URL',
-    defaultValue: 'http://192.168.1.5:3000/api',
+    defaultValue: 'http://10.0.23.80:3000/api',
   );
 
   // Auth endpoints
